@@ -82,7 +82,7 @@ spec:
       if: ${{ parameters.git_provider == 'github' }}
       action: publish:github:pull-request
       input:
-        repoUrl: '${{ environment.secrets.repoHost }}?owner=${{ environment.secrets.repoOwner }}&repo=${{ environment.secrets.repoName }}'
+        repoUrl: '${{ environment.secrets.repoHost | default("github.com", true) }}?owner=${{ environment.secrets.repoOwner }}&repo=${{ environment.secrets.repoName }}'
         branchName: 'feat/alloy'
         title: 'New platform tool: Alloy'
         sourcePath: .
@@ -93,7 +93,7 @@ spec:
       if: ${{ parameters.git_provider == 'gitlab' }}
       action: publish:gitlab:merge-request
       input:
-        repoUrl: '${{ environment.secrets.repoHost }}?owner=${{ environment.secrets.repoOwner }}&repo=${{ environment.secrets.repoName }}'
+        repoUrl: '${{ environment.secrets.repoHost | default("gitlab.itgix.com", true) }}?owner=${{ environment.secrets.repoOwner }}&repo=${{ environment.secrets.repoName }}'
         branchName: 'feat/alloy'
         targetBranchName: 'main'
         title: 'New platform tool: Alloy'

@@ -520,7 +520,8 @@ spec:
     # resulting commit touches nothing else in the repository.
     #
     # The repository coordinates come from the scaffolder environment secrets
-    # (same convention as the other templates); repoHost has no fallback.
+    # (same convention as the other templates in this repo) and fall back to the
+    # Phoenix GitOps repository when they are not configured.
     # ---------------------------------------------------------------------------
     - id: fetch-values-files
       name: Fetch values file from the GitOps repository
@@ -529,7 +530,7 @@ spec:
       action: fetch:plain:file
       input:
         url: >-
-          https://${{ environment.secrets.repoHost }}/${{
+          https://${{ environment.secrets.repoHost | default('gitlab.phoenix.net-digital.com') }}/${{
           environment.secrets.repoOwner | default('phoenix/infrastructure') }}/${{
           environment.secrets.repoName | default('phnx-argo-apps') }}/-/blob/${{
           environment.secrets.repoBranch | default('main') }}/helm/${{ each.key }}/values/${{
@@ -570,7 +571,7 @@ spec:
       action: publish:gitlab:merge-request
       input:
         repoUrl: >-
-          ${{ environment.secrets.repoHost }}?owner=${{
+          ${{ environment.secrets.repoHost | default('gitlab.phoenix.net-digital.com') }}/?owner=${{
           environment.secrets.repoOwner | default('phoenix/infrastructure') }}&repo=${{
           environment.secrets.repoName | default('phnx-argo-apps') }}
         # The scaffolder exposes the task id as `context.task.id`, a random UUID

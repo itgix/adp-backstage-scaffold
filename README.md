@@ -15,6 +15,11 @@ All templates live in `argo-helm-templates/`.
 
 The first two are scaffolder forms, registered individually in Backstage; the rest are optional platform applications listed in `catalog-info.yaml`. Other files in the directory (the dynamic environment variables template, the bulk version update and the DevOps agent request) are not registered in the catalog.
 
+Two more copies are kept only until no environment loads them:
+
+- `bckstg-scaf-templ-argocd-app.yaml` - duplicate of the GitHub form.
+- `bckstg-scaf-templ-argocd-app-gitlab-phoenix.yaml` - customer-specific copy of the GitLab form.
+
 ## Registering the templates in Backstage
 
 Two kinds of catalog entries are registered, in `catalog.locations` of the Backstage `app-config.yaml`:
@@ -52,9 +57,10 @@ The templates learn the target repository from the scaffolder environment, which
 repoUrl: '${{ environment.secrets.repoHost }}?owner=${{ environment.secrets.repoOwner }}&repo=${{ environment.secrets.repoName }}'
 ```
 
-- Templates must not hard-code a git host, neither as a literal nor as a default value.
+- A new template uses exactly this plain form and must not hard-code a git host, neither as a literal nor as a default value: it has no previous host to fall back to. If it is added to `catalog-info.yaml`, environments without `repoHost` list it too, and its pull or merge request step fails there until they are upgraded.
 - `environment.secrets.*` is available in `steps` only, not in `parameters`.
-- `repoHost` needs an infra GitOps template version that provides it (see `idp-installer#364`). With an older version the value is empty and the pull or merge request step fails.
+- `repoHost` needs an infra GitOps template version that provides it (see `idp-installer#364`). With an older version the value is missing, and each template that predates `repoHost` falls back to the host it used before: `github.com`, `gitlab.itgix.com`, or the customer host of the customer-specific templates. The fallback is transitional and goes away once every environment provides `repoHost`.
+- Every environment's Backstage reads `main` of this repository live, including environments on older infra GitOps template versions. A change to an existing template must therefore keep working without values that only newer versions provide, and a template is removed only when no environment loads it.
 - `git_provider`, in the templates that have it, selects only the pull request or merge request action. It must match the type of the host in `repoHost`.
 
 ## Adding a new catalog item
