@@ -39,6 +39,24 @@ catalog:
         - allow: [Location, Template]
 ```
 
+## Environment contract
+
+The templates learn the target repository from the scaffolder environment, which the infra GitOps templates configure. The three `repo*` values are derived from the environment's `applications_destination_repo`, so a template works for any environment without editing:
+
+- `environment.secrets.region` - the environment's region.
+- `environment.secrets.repoHost` - the git host, without a scheme or path, for example `github.com` or `gitlab.example.com`.
+- `environment.secrets.repoOwner` - the owner, organization or group path of the repository.
+- `environment.secrets.repoName` - the repository name.
+
+```yaml
+repoUrl: '${{ environment.secrets.repoHost }}?owner=${{ environment.secrets.repoOwner }}&repo=${{ environment.secrets.repoName }}'
+```
+
+- Templates must not hard-code a git host, neither as a literal nor as a default value.
+- `environment.secrets.*` is available in `steps` only, not in `parameters`.
+- `repoHost` needs an infra GitOps template version that provides it (see `idp-installer#364`). With an older version the value is empty and the pull or merge request step fails.
+- `git_provider`, in the templates that have it, selects only the pull request or merge request action. It must match the type of the host in `repoHost`.
+
 ## Adding a new catalog item
 
 - A new optional platform application: add the template file and its skeleton directory under `argo-helm-templates/`, then add one line to `spec.targets` in `catalog-info.yaml`, for example `- ./argo-helm-templates/bckstg-scaf-templ-<name>.yaml`. No change in the Backstage configuration is needed.

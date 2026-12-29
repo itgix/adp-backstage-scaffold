@@ -88,7 +88,7 @@ spec:
       if: ${{ parameters.git_provider == 'github' }}
       action: publish:github:pull-request
       input:
-        repoUrl: 'github.com?owner=${{ environment.secrets.repoOwner }}&repo=${{ environment.secrets.repoName }}'
+        repoUrl: '${{ environment.secrets.repoHost }}?owner=${{ environment.secrets.repoOwner }}&repo=${{ environment.secrets.repoName }}'
         branchName: 'feat/devlake'
         title: 'New platform tool: DevLake'
         sourcePath: .
@@ -99,7 +99,7 @@ spec:
       if: ${{ parameters.git_provider == 'gitlab' }}
       action: publish:gitlab:merge-request
       input:
-        repoUrl: 'gitlab.itgix.com?owner=${{ environment.secrets.repoOwner }}&repo=${{ environment.secrets.repoName }}'
+        repoUrl: '${{ environment.secrets.repoHost }}?owner=${{ environment.secrets.repoOwner }}&repo=${{ environment.secrets.repoName }}'
         branchName: 'feat/devlake'
         targetBranchName: 'main'
         title: 'New platform tool: DevLake'
