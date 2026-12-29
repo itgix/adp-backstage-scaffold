@@ -13,7 +13,7 @@ All templates live in `argo-helm-templates/`.
 - `bckstg-scaf-templ-alloy.yaml` - Grafana Alloy as an optional platform tool, installed with the upstream chart defaults.
 - `bckstg-scaf-templ-sonarqube.yaml` - SonarQube Server as an optional platform tool (code quality and security analysis), with a CloudNativePG or external PostgreSQL database.
 
-The first two are scaffolder forms, registered individually in Backstage; the rest are optional platform applications listed in `catalog-info.yaml`. Other files in the directory (the Phoenix variant, the dynamic environment variables template, the bulk version update and the DevOps agent request) are not registered in the catalog.
+The first two are scaffolder forms, registered individually in Backstage; the rest are optional platform applications listed in `catalog-info.yaml`. Other files in the directory (the dynamic environment variables template, the bulk version update and the DevOps agent request) are not registered in the catalog.
 
 ## Registering the templates in Backstage
 
