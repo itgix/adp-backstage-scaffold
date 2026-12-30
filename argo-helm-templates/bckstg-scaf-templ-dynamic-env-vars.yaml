@@ -319,7 +319,7 @@ spec:
       # action: publish:github:pull-request
       action: publish:gitlab:merge-request
       input:
-        repoUrl: 'gitlab.phoenix.net-digital.com/?owner=${{ environment.secrets.repoOwner }}&repo=${{ environment.secrets.repoName }}'
+        repoUrl: '${{ environment.secrets.repoHost | default("gitlab.phoenix.net-digital.com", true) }}?owner=${{ environment.secrets.repoOwner }}&repo=${{ environment.secrets.repoName }}'
         branchName: 'feat/new-app-${{ parameters.bkst_app_name }}'
         targetBranchName: 'main'
         title: 'New App: ${{ parameters.bkst_app_name }} Scaffolded'

@@ -118,7 +118,7 @@ spec:
 #      name: Publish to GitOps Repository
 #      action: publish:github # Replace with 'publish:github' or publish:gitlab if needed
 #      input:
-#        repoUrl: github.com?owner=itgix&repo=adp-demo-client-test # Replace with dynamic parameter
+#        repoUrl: '${{ environment.secrets.repoHost }}?owner=${{ environment.secrets.repoOwner }}&repo=${{ environment.secrets.repoName }}'
 #        #branch: new-app/${{ parameters.bkst_app_name }}
 #        sourcePath: . # Publish the generated file from the workspace
 #        #commitMessage: 'feat: Add ArgoCD Application for ${{ parameters.bkst_app_name }}'
@@ -130,8 +130,7 @@ spec:
       action: publish:github:pull-request
       # action: publish:gitlab:merge-request
       input:
-        repoUrl: 'github.com?owner=${{ environment.secrets.repoOwner }}&repo=${{ environment.secrets.repoName }}'
-        #repoUrl: 'github.com?owner=itgix&repo=adp-demo-client-test'
+        repoUrl: '${{ environment.secrets.repoHost | default("github.com", true) }}?owner=${{ environment.secrets.repoOwner }}&repo=${{ environment.secrets.repoName }}'
         branchName: 'feat/new-app-${{ parameters.bkst_app_name }}'
         title: 'New App: ${{ parameters.bkst_app_name }} Scaffolded'
         sourcePath: .
