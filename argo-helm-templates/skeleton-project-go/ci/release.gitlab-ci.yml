@@ -1,0 +1,29 @@
+# Version and release, on the default branch only. The behaviour is in ci/scripts.
+
+version:
+  stage: version
+  image:
+    name: orhunp/git-cliff:2.14.2@sha256:1e696a381a1b0366bb6ccbb6bd4e50e73473fda88eab3a757b95e0d0d66c9531
+    entrypoint: [""]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  variables:
+    GIT_DEPTH: "0"  # the version needs all commits and tags
+  script:
+    - sh ci/scripts/version.sh
+  artifacts:
+    paths:
+      - release-notes.md
+    reports:
+      dotenv: version.env
+
+release:
+  extends: .go
+  stage: release
+  image: golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  interruptible: false
+  resource_group: release  # one release at a time
+  script:
+    - sh ci/scripts/release-gitlab.sh

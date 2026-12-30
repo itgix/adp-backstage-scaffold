@@ -14,6 +14,8 @@ ci
 bin
 reports
 .cache
+version.env
+image.env
 
 # Not needed in the build
 .dockerignore

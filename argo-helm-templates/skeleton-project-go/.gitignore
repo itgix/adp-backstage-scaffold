@@ -4,6 +4,11 @@
 # Test and coverage reports
 /reports/
 
+# Files that CI jobs hand to later jobs
+/version.env
+/image.env
+/release-notes.md
+
 # Local environment files
 .env
 .env.*

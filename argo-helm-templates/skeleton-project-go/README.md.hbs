@@ -71,10 +71,10 @@ and its jobs call the same make targets and scripts that you can run locally.
 |---|---|---|
 | check | Lint, static security analysis, secret detection in the full git history, scan of the Go dependencies and the `Dockerfile` | always |
 | test | Tests with the race detector and the coverage minimum; test and coverage reports | always |
-| version | The next version from the commit messages | `main` |
+| version | The next version and the release notes from the commit messages | `main` |
 | image | Image for `linux/amd64` and `linux/arm64`, pushed with the tag `sha-<short commit>` | always |
 | scan | Vulnerability scan of the image; on `main` also an SBOM | always |
-| release | The scanned image gets the version tag, and a release is created | `main` |
+| release | The scanned image gets the version as a second tag, without a rebuild, and a release with the git tag `vX.Y.Z` is created | `main`, if there is a new commit since the last release |
 | deploy | A merge or pull request with the new image tag in the applications GitOps repository | `main`, if deployment is on |
 
 The checks and tests run locally with the same commands. Each needs its tool on the `PATH`:
@@ -94,10 +94,24 @@ To accept a finding, record it with a reason:
 - Trivy: the finding's ID in `.trivyignore`.
 - gosec: a `// #nosec <rule> -- <reason>` comment on the line.
 
-The minimum coverage is `MIN_COVERAGE`, 60 percent by default. A CI/CD variable with that name overrides it.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org): `feat` raises the
 minor version, a breaking change the major, everything else the patch. The first release is `0.1.0`.
+
+### Pipeline variables
+
+A CI/CD variable of the project or group overrides the default. Mask the password.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MIN_COVERAGE` | `60` | Minimum test coverage in percent |
+| `IMAGE_PLATFORMS` | `linux/amd64,linux/arm64` | Platforms of the image |
+| `IMAGE_REGISTRY` | the git host's own registry | Registry host |
+| `IMAGE_REPOSITORY` | the path of this repository | Image path in the registry |
+| `IMAGE_REGISTRY_USER`, `IMAGE_REGISTRY_PASSWORD` | the job's own credentials | Login for the registry. For another registry without them, the runner needs its own access |
+
+The image is `<registry>/<repository>:<version>`; every pipeline also pushes `sha-<short commit>`, and
+the build cache is kept under the tag `buildcache`.
 
 ## Deployment
 
@@ -117,7 +131,9 @@ The platform team usually does this once per group or organization:
   deploy job fails.
 - **Pull credential:** for a private registry, a read-only credential in the cloud secret store, under the
   name entered in the form.
-- **Another registry:** images go to the git host's own registry. To change that, set `IMAGE_REGISTRY`,
-  `IMAGE_REPOSITORY`, `IMAGE_REGISTRY_USER` and `IMAGE_REGISTRY_PASSWORD`.
+- **Image builds:** the runner has to allow rootless BuildKit, which needs user namespaces but no
+  privileged container.
+- **Another registry:** images go to the git host's own registry. To change that, set the
+  `IMAGE_REGISTRY` variables above.
 
 Never commit a token or password to this repository.

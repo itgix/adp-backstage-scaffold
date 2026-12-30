@@ -4,16 +4,22 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
-stages: [check, test]
+stages: [check, test, version, image, scan, release]
 
 default:
   tags: [$RUNNER_TAG]
   interruptible: true
 
 # A project or group CI/CD variable with the same name overrides these.
+# The README lists the variables for another image registry.
 variables:
   RUNNER_TAG: "${{ values.runner_tag }}"
+  APP_NAME: "${{ values.app_name }}"
+  COMMIT_SHA: $CI_COMMIT_SHA
   MIN_COVERAGE: "60"
+  IMAGE_PLATFORMS: linux/amd64,linux/arm64
 
 include:
   - local: ci/check.gitlab-ci.yml
+  - local: ci/image.gitlab-ci.yml
+  - local: ci/release.gitlab-ci.yml
