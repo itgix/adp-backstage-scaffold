@@ -12,8 +12,9 @@ All templates live in `argo-helm-templates/`.
 - `bckstg-scaf-templ-pyroscope.yaml` - Grafana Pyroscope as an optional platform tool, with cloud-aware object storage (AWS S3 or GCP GCS).
 - `bckstg-scaf-templ-alloy.yaml` - Grafana Alloy as an optional platform tool, installed with the upstream chart defaults.
 - `bckstg-scaf-templ-sonarqube.yaml` - SonarQube Server as an optional platform tool (code quality and security analysis), with a CloudNativePG or external PostgreSQL database.
+- `bckstg-scaf-templ-project-go.yaml` - new Go service with its own source repository, see [Project code repository templates](#project-code-repository-templates).
 
-The first two are scaffolder forms, registered individually in Backstage; the rest are optional platform applications listed in `catalog-info.yaml`. Other files in the directory (the dynamic environment variables template, the bulk version update and the DevOps agent request) are not registered in the catalog.
+The first two are scaffolder forms, registered individually in Backstage. The project template is listed in `project-code-repo-templates.yaml`. The rest are optional platform applications listed in `catalog-info.yaml`. Other files in the directory (the dynamic environment variables template, the bulk version update and the DevOps agent request) are not registered in the catalog.
 
 Two more copies are kept only until no environment loads them:
 
@@ -22,10 +23,11 @@ Two more copies are kept only until no environment loads them:
 
 ## Registering the templates in Backstage
 
-Two kinds of catalog entries are registered, in `catalog.locations` of the Backstage `app-config.yaml`:
+Three kinds of catalog entries are registered, in `catalog.locations` of the Backstage `app-config.yaml`:
 
 - The scaffolder forms (`bckstg-scaf-templ-argocd-app-github.yaml`, `bckstg-scaf-templ-argocd-app-gitlab.yaml`) are registered one by one, each with `rules: [{allow: [Template]}]`.
-- The optional platform applications are registered through one `Location`, `catalog-info.yaml` at the repository root, with `rules: [{allow: [Location, Template]}]`:
+- The optional platform applications are registered through one `Location`, `catalog-info.yaml` at the repository root, with `rules: [{allow: [Location, Template]}]`.
+- The project code repository templates are registered through their own `Location`, `project-code-repo-templates.yaml` at the repository root, with the same rules. Only infra GitOps template versions that provide `repoHost` register it.
 
 ```yaml
 catalog:
@@ -40,6 +42,10 @@ catalog:
         - allow: [Template]
     - type: url
       target: https://github.com/itgix/adp-backstage-scaffold/blob/main/catalog-info.yaml
+      rules:
+        - allow: [Location, Template]
+    - type: url
+      target: https://github.com/itgix/adp-backstage-scaffold/blob/main/project-code-repo-templates.yaml
       rules:
         - allow: [Location, Template]
 ```
@@ -67,8 +73,43 @@ repoUrl: '${{ environment.secrets.repoHost }}?owner=${{ environment.secrets.repo
 
 - A new optional platform application: add the template file and its skeleton directory under `argo-helm-templates/`, then add one line to `spec.targets` in `catalog-info.yaml`, for example `- ./argo-helm-templates/bckstg-scaf-templ-<name>.yaml`. No change in the Backstage configuration is needed.
 - A new scaffolder form: add the template file and register it as its own `catalog.locations` entry in the Backstage configuration.
+- A new project code repository template: add the template file and its skeleton, then add one line to `spec.targets` in `project-code-repo-templates.yaml`. Do not add it to `catalog-info.yaml`.
 
 Backstage picks up the change on its next catalog refresh.
+
+## Project code repository templates
+
+These templates create a new source repository instead of only deployment files. They have their own category in Backstage (`spec.type: project-code-repo`). There is one so far: `project-go` ("New Go Lang service"). It supports GitLab; with `github` as the git provider it stops in the first step, before it creates anything.
+
+What a run does:
+
+1. Renders `skeleton-project-go/`: a Go HTTP service with tests, a `Dockerfile`, a Makefile and a complete GitLab pipeline.
+2. Creates the repository on the environment's git host, in the group from the form or, if that is empty, in the group of the applications repository. If the repository already exists, the run fails and changes nothing.
+3. With "Deploy to the cluster" on, renders `skeleton-project-deploy/` and opens a merge request in the applications repository, branch `feat/new-app-<name>`. Merge it after the first pipeline of the new repository is green, because the image does not exist before that.
+4. Registers the service in the catalog.
+
+If a later step fails, the created repository stays and has to be deleted by hand.
+
+Prerequisites in the target environment:
+
+- The Backstage git token may create projects in the target group (GitLab: `api` scope and the right to create projects).
+- A group or instance runner with the tag from the form (default `idp-runner`), with a Docker or Kubernetes executor that can run rootless BuildKit.
+- A container registry. The form default `registry.<git host>` is a guess; enter the registry host if yours differs, for example `git.example.com:5050`.
+- An applications repository with the `applications` chart and `universalchart` `1.0.0` that supports the container security settings (`adp-k8s-templ-argoappsdemo` `v1.2.4` or newer).
+- For a private registry: a read-only credential in the cloud secret store, under the name from the form. Its value is a complete Docker config JSON, `{"auths": {"<registry host>": {"auth": "<base64 of user:password>"}}}`. External Secrets copies it to the Secret `<name>-registry`.
+- The stage and region in the form are the environment's own `environment` and `region`, because the ArgoCD Application reads the values file of that path.
+
+The merge request adds to the applications repository:
+
+- `helm/<name>/` - wrapper chart on `universalchart`: port 8080, probes on `/healthz` and `/readyz`, user 65532, a read-only root file system and, unless the registry is public, the `ExternalSecret` for the pull secret.
+- `helm/<name>/values/<stage>/<region>/values.yaml` - image, size and the ingress switch.
+- `helm/applications/templates/application-<name>.yaml` - the ArgoCD Application (namespace `<name>`). It sets the host `<name>-<environment>.<dns_main_domain>` and merges `ingress_annotations` and `aws_ingress_annotations` from the infra-facts values over the defaults. The ingress is for AWS ALB only; on another cloud switch it off in the form.
+
+The Application renders unless `app_<name>_enabled` is set to `false` in the environment's infra-facts values.
+
+Skeleton files: in `skeleton-project-*` only files that end in `.hbs` are rendered, and the ending is removed. All other files are copied as they are, so a CI script or `cliff.toml` can contain `{{ }}` and `{% %}`. A file that uses `${{ values.* }}` therefore needs the `.hbs` ending. `skeleton-project-deploy/` is independent of the language and is meant for all project templates.
+
+To test a branch before the merge, register the template with a commit SHA in the URL (`.../blob/<sha>/argo-helm-templates/bckstg-scaf-templ-project-go.yaml`). A branch name that contains a slash does not work there.
 
 ## DevLake
 

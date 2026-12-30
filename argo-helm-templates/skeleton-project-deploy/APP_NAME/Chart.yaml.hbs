@@ -1,0 +1,12 @@
+apiVersion: v2
+appVersion: "1.0"
+description: Deployment of ${{ values.app_name }}
+name: ${{ values.app_name }}
+version: 1.0.0
+
+dependencies:
+- name: universal
+  version: ">=1.0.0"
+  repository: file://../universalchart
+  condition: ${{ values.app_name }}.enabled
+  alias: ${{ values.app_name }}

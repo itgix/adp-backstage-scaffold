@@ -1,0 +1,27 @@
+${{ values.app_name }}:
+  ingress:
+    enabled: ${{ values.expose }}
+
+  deployment:
+    replicaCount: 1
+
+    image:
+      # The registry host with a trailing slash; the key name comes from universalchart
+      ecr: "${{ values.image_registry }}/"
+      repository: "${{ values.image_repository }}"
+      tag: "0.1.0"
+      pullPolicy: IfNotPresent
+{%- if values.pull_secret_key %}
+      pullSecret:
+        enabled: true
+        secretName: ${{ values.app_name }}-registry
+{%- endif %}
+
+    resources:
+      enabled: true
+      requests:
+        memory: ${{ values.memory_limit }}
+        cpu: 50m
+      limits:
+        memory: ${{ values.memory_limit }}
+        cpu: ${{ values.cpu_limit }}

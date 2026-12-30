@@ -170,6 +170,57 @@ spec:
         sourcePath: source
         defaultBranch: main
         repoVisibility: ${{ parameters.visibility }}
+    - id: fetch-deployment
+      name: Render the deployment files
+      if: ${{ parameters.deploy }}
+      action: fetch:template
+      input:
+        url: ./skeleton-project-deploy
+        targetPath: gitops/helm
+        templateFileExtension: .hbs
+        values:
+          app_name: ${{ parameters.app_name }}
+          image_registry: ${{ parameters.image_registry or 'registry.' + environment.secrets.repoHost }}
+          image_repository: '${{ parameters.repo_group | default(environment.secrets.repoOwner, true) | lower }}/${{ parameters.app_name }}'
+          pull_secret_key: ${{ parameters.pull_secret_key }}
+          expose: ${{ parameters.expose }}
+          cpu_limit: ${{ parameters.cpu_limit }}
+          memory_limit: ${{ parameters.memory_limit }}
+    - id: remove-pull-secret
+      name: Leave out the pull secret of a public registry
+      if: ${{ parameters.deploy and not parameters.pull_secret_key }}
+      action: fs:delete
+      input:
+        files:
+          - gitops/helm/APP_NAME/templates
+    - id: rename-deployment
+      name: Rename the directories with the service name, region and stage
+      if: ${{ parameters.deploy }}
+      action: fs:rename
+      input:
+        files:
+          - from: gitops/helm/applications/templates/argocd-application-templ.yaml
+            to: gitops/helm/applications/templates/application-${{ parameters.app_name }}.yaml
+          # The deepest directory first
+          - from: gitops/helm/APP_NAME/values/STAGE/REGION
+            to: gitops/helm/APP_NAME/values/STAGE/${{ parameters.region }}
+          - from: gitops/helm/APP_NAME/values/STAGE
+            to: gitops/helm/APP_NAME/values/${{ parameters.stage }}
+          - from: gitops/helm/APP_NAME
+            to: gitops/helm/${{ parameters.app_name }}
+    - id: deploy-request-gitlab
+      name: Open the deployment merge request
+      if: ${{ parameters.deploy and parameters.git_provider == 'gitlab' }}
+      action: publish:gitlab:merge-request
+      input:
+        repoUrl: '${{ environment.secrets.repoHost }}?owner=${{ environment.secrets.repoOwner }}&repo=${{ environment.secrets.repoName }}'
+        branchName: 'feat/new-app-${{ parameters.app_name }}'
+        targetBranchName: main
+        title: 'New App: ${{ parameters.app_name }}'
+        description: >-
+          Merge after the first pipeline of the source repository is green. The image does not exist before that.
+          Check the registry host (`image.ecr`) in the values file: it is a guess unless it was entered in the form.
+        sourcePath: gitops
     - id: register
       name: Register the service in the catalog
       action: catalog:register
@@ -180,6 +231,9 @@ spec:
     links:
       - title: Source repository
         url: ${{ steps['publish-gitlab'].output.remoteUrl }}
+      - title: Review the deployment merge request
+        if: ${{ parameters.deploy and parameters.git_provider == 'gitlab' }}
+        url: ${{ steps['deploy-request-gitlab'].output.mergeRequestUrl }}
       - title: Service in the catalog
         icon: catalog
         entityRef: ${{ steps['register'].output.entityRef }}

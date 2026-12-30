@@ -1,0 +1,50 @@
+{{- $infraServices := index .Values "infra-services" }}
+{{- if ne (index $infraServices "app_${{ values.app_name }}_enabled") false }}
+{{- $environment := index $infraServices "environment" }}
+{{- $region := index $infraServices "region" }}
+{{- $host := printf "${{ values.app_name }}-%s" $environment }}
+{{- $annotations := dict "external-dns.alpha.kubernetes.io/hostname" (printf "%s.%s" $host (index $infraServices "dns_main_domain")) }}
+{{- /* Environment-wide settings from infra-facts, for example a certificate ARN or an internal scheme. */ -}}
+{{- $annotations = mergeOverwrite $annotations (default dict (index $infraServices "ingress_annotations")) (default dict (index $infraServices "aws_ingress_annotations")) }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ${{ values.app_name }}
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  destination:
+    namespace: ${{ values.app_name }}
+    server: https://kubernetes.default.svc
+  project: 'applications'
+  source:
+    helm:
+      releaseName: ${{ values.app_name }}
+      valueFiles:
+      - ../applications/values/{{ $environment }}/{{ $region }}/infra-facts.yaml
+      - ../${{ values.app_name }}/values.yaml
+      - ../${{ values.app_name }}/values/{{ $environment }}/{{ $region }}/values.yaml
+      values: |
+        ${{ values.app_name }}:
+          ingress:
+            annotations:
+              {{- toYaml $annotations | nindent 14 }}
+            dynamic:
+              baseDomain: {{ index $infraServices "dns_main_domain" }}
+              cfgs:
+              - name: {{ $host }}
+                paths:
+                  - /
+                port: 80
+    path: helm/${{ values.app_name }}
+    repoURL: {{ index $infraServices "applications_destination_repo" }}
+    targetRevision: HEAD
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+  revisionHistoryLimit: 3
+{{- end }}

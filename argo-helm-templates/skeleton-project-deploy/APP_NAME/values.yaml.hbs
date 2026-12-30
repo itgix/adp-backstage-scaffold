@@ -1,0 +1,76 @@
+# Settings for all environments. The image, size and ingress switch are in values/<stage>/<region>/values.yaml.
+global:
+  env: {}
+
+${{ values.app_name }}:
+  enabled: true
+  appId: ${{ values.app_name }}
+
+  # Environment variables of the service
+  cm:
+    enabled: true
+    env:
+      LOG_LEVEL: info
+      # null removes the sample values of universalchart
+      test: null
+    dynamic:
+      DEFAULT: null
+
+  service:
+    enabled: true
+    type: ClusterIP
+    ports:
+    - name: application
+      port: 80
+      protocol: TCP
+      targetPort: application
+
+  # The host and the environment-wide annotations are added by the ArgoCD Application.
+  ingress:
+    annotations:
+      alb.ingress.kubernetes.io/group.name: public
+      alb.ingress.kubernetes.io/healthcheck-path: /readyz
+      alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+      alb.ingress.kubernetes.io/scheme: internet-facing
+      alb.ingress.kubernetes.io/ssl-redirect: "443"
+      alb.ingress.kubernetes.io/success-codes: "200"
+      alb.ingress.kubernetes.io/target-type: ip
+    dynamic:
+      enabled: true
+      nsPrefix: false
+      tls: false
+
+  deployment:
+    enabled: true
+
+    securityContext:
+      enabled: true
+      runAsUser: 65532
+      fsGroup: 65532
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: [ALL]
+
+    ports:
+    - name: application
+      containerPort: 8080
+      protocol: TCP
+
+    probes:
+      enabled: true
+      content:
+        startupProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          periodSeconds: 2
+          failureThreshold: 30
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 8080
