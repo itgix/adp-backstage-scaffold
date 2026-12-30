@@ -6,10 +6,8 @@ IMAGE ?= $(notdir $(shell go list -m)):$(VERSION)
 # Minimum total test coverage, in percent.
 MIN_COVERAGE ?= 60
 
-# renovate: datasource=go depName=gotest.tools/gotestsum
-GOTESTSUM_VERSION ?= v1.13.0
-# renovate: datasource=go depName=github.com/boumenot/gocover-cobertura
-GOCOVER_COBERTURA_VERSION ?= v1.6.0
+# Pinned tool versions.
+include ci/versions.env
 
 .PHONY: lint test build run image
 

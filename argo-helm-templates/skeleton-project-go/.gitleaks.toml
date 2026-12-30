@@ -1,0 +1,8 @@
+# Keeps the default gitleaks rules. Without this section no rule is active.
+[extend]
+useDefault = true
+
+# Accept a false positive, never a real secret. Example:
+# [[allowlists]]
+# description = "Dummy key in the test data"
+# paths = ['''^testdata/dummy-key\.txt$''']

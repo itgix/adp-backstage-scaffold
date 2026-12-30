@@ -13,6 +13,7 @@ ci
 # Build output and reports
 bin
 reports
+.cache
 
 # Not needed in the build
 .dockerignore

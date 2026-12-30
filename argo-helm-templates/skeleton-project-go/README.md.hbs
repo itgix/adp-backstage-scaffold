@@ -59,8 +59,8 @@ argument:
 docker build --build-arg GOPRIVATE=git.example.com --secret id=netrc,src="$HOME/.netrc" .
 ```
 
-`renovate.json` keeps the base images, the Go modules and the tool versions in the `Makefile` current.
-It works only if Renovate runs for this repository.
+`renovate.json` keeps the base images, the Go modules, the CI job images and the tool versions in
+`ci/versions.env` current. It works only if Renovate runs for this repository.
 
 ## Pipeline
 
@@ -69,15 +69,32 @@ and its jobs call the same make targets and scripts that you can run locally.
 
 | Stage | What happens | When |
 |---|---|---|
-| check | Lint, static security analysis, secret detection, scan of the dependencies and the `Dockerfile` | always |
-| test | Tests with the race detector and the coverage minimum | always |
+| check | Lint, static security analysis, secret detection in the full git history, scan of the Go dependencies and the `Dockerfile` | always |
+| test | Tests with the race detector and the coverage minimum; test and coverage reports | always |
 | version | The next version from the commit messages | `main` |
 | image | Image for `linux/amd64` and `linux/arm64`, pushed with the tag `sha-<short commit>` | always |
 | scan | Vulnerability scan of the image; on `main` also an SBOM | always |
 | release | The scanned image gets the version tag, and a release is created | `main` |
 | deploy | A merge or pull request with the new image tag in the applications GitOps repository | `main`, if deployment is on |
 
-Any detected secret fails the pipeline, and so does a HIGH or CRITICAL vulnerability that has a fix.
+The checks and tests run locally with the same commands. Each needs its tool on the `PATH`:
+
+| Job | Command | Tool | Fails on |
+|---|---|---|---|
+| `lint` | `make lint` | golangci-lint | any finding |
+| `sast` | `sh ci/scripts/sast.sh` | gosec | a finding of high severity |
+| `secrets` | `sh ci/scripts/secrets.sh` | gitleaks | any secret in the git history |
+| `scan-source` | `sh ci/scripts/scan-source.sh` | Trivy | a HIGH or CRITICAL vulnerability with a fix, or a HIGH or CRITICAL `Dockerfile` problem |
+| `test` | `make test` | Go and a C compiler | a failed test, or coverage below `MIN_COVERAGE` |
+
+To accept a finding, record it with a reason:
+
+- gitleaks: an allowlist entry in `.gitleaks.toml`. Only for false positives: a real secret has to be
+  revoked, because it stays in the git history.
+- Trivy: the finding's ID in `.trivyignore`.
+- gosec: a `// #nosec <rule> -- <reason>` comment on the line.
+
+The minimum coverage is `MIN_COVERAGE`, 60 percent by default. A CI/CD variable with that name overrides it.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org): `feat` raises the
 minor version, a breaking change the major, everything else the patch. The first release is `0.1.0`.

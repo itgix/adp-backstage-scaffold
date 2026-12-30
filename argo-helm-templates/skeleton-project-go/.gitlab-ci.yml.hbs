@@ -1,0 +1,19 @@
+# Merge requests and pushes to the default branch run the pipeline.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages: [check, test]
+
+default:
+  tags: [$RUNNER_TAG]
+  interruptible: true
+
+# A project or group CI/CD variable with the same name overrides these.
+variables:
+  RUNNER_TAG: "${{ values.runner_tag }}"
+  MIN_COVERAGE: "60"
+
+include:
+  - local: ci/check.gitlab-ci.yml

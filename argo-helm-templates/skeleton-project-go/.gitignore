@@ -7,3 +7,6 @@
 # Local environment files
 .env
 .env.*
+
+# Go caches in CI
+/.cache/
