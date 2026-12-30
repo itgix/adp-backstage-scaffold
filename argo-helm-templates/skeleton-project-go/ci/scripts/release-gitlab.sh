@@ -13,7 +13,7 @@ if [ -z "$RELEASE_VERSION" ]; then
 fi
 : "${APP_NAME:?is not set}"
 : "${COMMIT_SHA:?is not set; it is the full commit SHA}"
-: "${IMAGE_DIGEST:?is not set; the image job writes it to image.env}"
+: "${IMAGE_DIGEST:?is not set; the build-image job writes it to image.env}"
 : "${CI_API_V4_URL:?is not set}"
 : "${CI_PROJECT_ID:?is not set}"
 : "${CI_JOB_TOKEN:?is not set}"

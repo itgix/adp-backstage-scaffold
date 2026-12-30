@@ -2,7 +2,7 @@
 # Writes a CycloneDX SBOM of the pushed image for each architecture.
 set -eu
 
-: "${IMAGE_DIGEST:?is not set; the image job writes it to image.env}"
+: "${IMAGE_DIGEST:?is not set; the build-image job writes it to image.env}"
 : "${IMAGE_PLATFORMS:?is not set; for example linux/amd64,linux/arm64}"
 . ci/scripts/registry.sh
 

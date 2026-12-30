@@ -1,6 +1,7 @@
 # Builds the image once, then scans it by digest. The behaviour is in ci/scripts.
+# A job cannot be called "image": that name is a GitLab CI keyword.
 
-image:
+build-image:
   stage: image
   image:
     name: moby/buildkit:v0.35.2-rootless@sha256:0d706fe3ed5604c894881c3c2b15a15f786f90520c3e40d3954b93c03db52585

@@ -25,8 +25,8 @@ buildctl-daemonless.sh build \
 digest=$(tr -d '\n' < "$metadata" | sed -n 's/.*"containerimage\.digest": *"\(sha256:[0-9a-f]*\)".*/\1/p')
 rm -f "$metadata"
 if [ -z "$digest" ]; then
-  echo "image: BuildKit reported no image digest" >&2
+  echo "build-image: BuildKit reported no image digest" >&2
   exit 1
 fi
 echo "IMAGE_DIGEST=$digest" > image.env
-echo "image: pushed $IMAGE:$tag@$digest"
+echo "build-image: pushed $IMAGE:$tag@$digest"
