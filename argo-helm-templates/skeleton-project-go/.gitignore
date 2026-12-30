@@ -1,0 +1,9 @@
+# Build output
+/bin/
+
+# Test and coverage reports
+/reports/
+
+# Local environment files
+.env
+.env.*
