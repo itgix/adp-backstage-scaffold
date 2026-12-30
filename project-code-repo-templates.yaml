@@ -1,0 +1,9 @@
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata:
+  name: adp-project-code-repo-templates
+  description: Templates that create a new source code repository.
+spec:
+  type: url
+  targets:
+    - ./argo-helm-templates/bckstg-scaf-templ-project-go.yaml

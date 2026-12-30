@@ -1,0 +1,185 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: project-go
+  title: New Go Lang service
+  description: Creates a new source repository with a Go HTTP service, a Dockerfile and a pipeline on
+    the environment's git host, opens a merge or pull request that deploys it through the applications
+    GitOps repository, and registers it in the catalog. If a later step fails, the created repository
+    stays and has to be deleted by hand. Needs a Backstage git token that may create repositories.
+  tags:
+    - go
+    - golang
+    - source-code
+spec:
+  owner: platform-team
+  type: project-code-repo
+  parameters:
+    - title: Service
+      required: [app_name, description, owner]
+      properties:
+        app_name:
+          title: Service name
+          type: string
+          pattern: '^[a-z]([-a-z0-9]*[a-z0-9])?$'
+          maxLength: 16
+          ui:help: Used for the repository, the image, the namespace and the ArgoCD Application.
+        description:
+          title: Short description
+          type: string
+          maxLength: 120
+          pattern: '^[^"\\]*$'
+        owner:
+          title: Owner in the catalog
+          type: string
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: [Group, User]
+    - title: Source repository
+      required: [git_provider]
+      properties:
+        git_provider:
+          title: Git provider of the environment
+          type: string
+          enum: [gitlab, github]
+          ui:help: Must match the host of the applications repository.
+        repo_group:
+          title: Group or organization
+          type: string
+          pattern: '^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$'
+          ui:help: Empty means the group of the applications repository.
+        visibility:
+          title: Visibility
+          type: string
+          enum: [private, internal]
+          default: private
+          ui:help: internal is for GitLab and GitHub Enterprise organizations.
+      dependencies:
+        git_provider:
+          oneOf:
+            - properties:
+                git_provider:
+                  enum: [gitlab]
+                runner_tag:
+                  title: GitLab runner tag
+                  type: string
+                  default: idp-runner
+                  pattern: '^[A-Za-z0-9_.-]+$'
+                  ui:help: A group or instance runner with this tag must exist.
+              required: [runner_tag]
+            - properties:
+                git_provider:
+                  enum: [github]
+                runner_label:
+                  title: GitHub Actions runner label
+                  type: string
+                  default: ubuntu-latest
+                  pattern: '^[A-Za-z0-9_.-]+$'
+              required: [runner_label]
+    - title: Deployment
+      properties:
+        deploy:
+          title: Deploy to the cluster
+          type: boolean
+          default: true
+      dependencies:
+        deploy:
+          oneOf:
+            - properties:
+                deploy:
+                  enum: [false]
+            - properties:
+                deploy:
+                  enum: [true]
+                stage:
+                  title: Stage
+                  type: string
+                  description: The environment's name, for example dev.
+                  pattern: '^[a-z0-9-]+$'
+                region:
+                  title: Region
+                  type: string
+                  description: The cloud region, for example eu-west-1.
+                  pattern: '^[a-z0-9-]+$'
+                image_registry:
+                  title: Container registry host
+                  type: string
+                  pattern: '^[a-z0-9.-]+(:[0-9]+)?$'
+                  ui:help: Empty means ghcr.io on GitHub and registry.<git host> on GitLab. Set it if your registry differs.
+                pull_secret_key:
+                  title: Secret with the registry pull credentials
+                  type: string
+                  default: registry-pull-secret
+                  ui:help: Name in the cloud secret store. Empty means the registry is public.
+                expose:
+                  title: Expose through an ingress
+                  type: boolean
+                  default: true
+                cpu_limit:
+                  title: CPU limit
+                  type: string
+                  default: "1"
+                  pattern: '^[0-9]+m?$'
+                memory_limit:
+                  title: Memory limit
+                  type: string
+                  default: 256Mi
+                  pattern: '^[1-9][0-9]*(Mi|Gi)$'
+              required: [stage, region, cpu_limit, memory_limit]
+  steps:
+    # No built-in action only reports an error; renaming a missing file fails and shows its name.
+    - id: github-not-supported
+      name: Stop - GitHub is not supported by this template yet
+      if: ${{ parameters.git_provider == 'github' }}
+      action: fs:rename
+      input:
+        files:
+          - from: GitHub is not supported by this template yet - nothing was created - choose gitlab
+            to: unused
+    - id: fetch-source
+      name: Render the source repository
+      action: fetch:template
+      input:
+        url: ./skeleton-project-go
+        targetPath: source
+        # Only *.hbs files are rendered; the CI scripts and cliff.toml are copied as they are.
+        templateFileExtension: .hbs
+        values:
+          app_name: ${{ parameters.app_name }}
+          description: ${{ parameters.description }}
+          owner: ${{ parameters.owner }}
+          module_path: '${{ environment.secrets.repoHost }}/${{ parameters.repo_group | default(environment.secrets.repoOwner, true) }}/${{ parameters.app_name }}'
+          runner_tag: ${{ parameters.runner_tag }}
+    # Backstage masks the environment's git host and group in the log, so the default is described in words.
+    - id: announce-repository
+      name: Prerequisite - a git token that may create repositories
+      action: debug:log
+      input:
+        message: >-
+          Creating the ${{ parameters.visibility }} repository ${{ parameters.app_name }} in
+          ${{ parameters.repo_group | default('the group of the applications repository', true) }}.
+          Creating a repository needs a Backstage git token that may create projects in this group. If the
+          next step fails with a permission error, ask the platform team.
+    - id: publish-gitlab
+      name: Create the GitLab repository
+      if: ${{ parameters.git_provider == 'gitlab' }}
+      action: publish:gitlab
+      input:
+        repoUrl: '${{ environment.secrets.repoHost }}?owner=${{ parameters.repo_group | default(environment.secrets.repoOwner, true) }}&repo=${{ parameters.app_name }}'
+        sourcePath: source
+        defaultBranch: main
+        repoVisibility: ${{ parameters.visibility }}
+    - id: register
+      name: Register the service in the catalog
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps['publish-gitlab'].output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+  output:
+    links:
+      - title: Source repository
+        url: ${{ steps['publish-gitlab'].output.remoteUrl }}
+      - title: Service in the catalog
+        icon: catalog
+        entityRef: ${{ steps['register'].output.entityRef }}
