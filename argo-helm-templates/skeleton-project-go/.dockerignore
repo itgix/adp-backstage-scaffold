@@ -1,0 +1,20 @@
+.git
+
+# CI files
+.github
+.gitlab-ci.yml
+ci
+
+# Local environment files and credentials
+**/.env
+**/.env.*
+**/.netrc
+
+# Build output and reports
+bin
+reports
+
+# Not needed in the build
+.dockerignore
+Dockerfile
+*.md

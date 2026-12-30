@@ -1,0 +1,106 @@
+# ${{ values.app_name }}
+
+${{ values.description }}
+
+A Go HTTP service that uses only the standard library.
+
+## Run locally
+
+| Command | What it does | Needs |
+|---|---|---|
+| `make run` | Starts the service on port 8080 | Go 1.27 or newer |
+| `make lint` | Runs golangci-lint with `.golangci.yml` | `golangci-lint` v2 on the `PATH` |
+| `make test` | Runs the tests with the race detector and writes reports to `reports/`. Fails if the total coverage is below `MIN_COVERAGE` (default 60) | Go, and a C compiler such as `gcc` for the race detector |
+| `make build` | Builds `bin/server` | Go |
+| `make image` | Builds the image `${{ values.app_name }}:dev` | Docker with BuildKit |
+
+The first `make test` downloads its two report tools, so it needs access to a Go module proxy.
+Set the version with `make build VERSION=1.2.3`; `make image` takes it too.
+
+Run the image the way the cluster does, as a non-root user with a read-only file system:
+
+```sh
+docker run --rm --read-only -p 8080:8080 ${{ values.app_name }}:dev
+curl http://localhost:8080/readyz
+```
+
+## Endpoints
+
+| Path | Answer |
+|---|---|
+| `GET /` | Name, description and version as JSON |
+| `GET /healthz` | Liveness: 200 while the process serves requests |
+| `GET /readyz` | Readiness: 200, or 503 while the service shuts down |
+
+## Configuration
+
+The service reads environment variables. An empty variable counts as unset, and an invalid value stops
+the start with an error that names the variable. Logs are JSON on stdout.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `8080` | Listen port |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+| `SHUTDOWN_DELAY` | `5s` | After SIGTERM, how long `/readyz` answers 503 while the service still serves requests |
+| `SHUTDOWN_TIMEOUT` | `20s` | After the delay, how long running requests may take to finish |
+
+`SHUTDOWN_DELAY` plus `SHUTDOWN_TIMEOUT` must stay below 30 seconds, the default time Kubernetes waits
+before it kills a pod. The service does not start otherwise. For a longer shutdown, raise
+`terminationGracePeriodSeconds` in the deployment and `maxShutdown` in `internal/config/config.go`.
+
+## Dependencies
+
+With the first Go dependency, add `go.sum` to the `COPY go.mod ./` line in the `Dockerfile`.
+
+Private Go modules need `GOPRIVATE` and a netrc file. Pass the file as a build secret, never as a build
+argument:
+
+```sh
+docker build --build-arg GOPRIVATE=git.example.com --secret id=netrc,src="$HOME/.netrc" .
+```
+
+`renovate.json` keeps the base images, the Go modules and the tool versions in the `Makefile` current.
+It works only if Renovate runs for this repository.
+
+## Pipeline
+
+The whole pipeline is in this repository. It runs for merge or pull requests and for pushes to `main`,
+and its jobs call the same make targets and scripts that you can run locally.
+
+| Stage | What happens | When |
+|---|---|---|
+| check | Lint, static security analysis, secret detection, scan of the dependencies and the `Dockerfile` | always |
+| test | Tests with the race detector and the coverage minimum | always |
+| version | The next version from the commit messages | `main` |
+| image | Image for `linux/amd64` and `linux/arm64`, pushed with the tag `sha-<short commit>` | always |
+| scan | Vulnerability scan of the image; on `main` also an SBOM | always |
+| release | The scanned image gets the version tag, and a release is created | `main` |
+| deploy | A merge or pull request with the new image tag in the applications GitOps repository | `main`, if deployment is on |
+
+Any detected secret fails the pipeline, and so does a HIGH or CRITICAL vulnerability that has a fix.
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org): `feat` raises the
+minor version, a breaking change the major, everything else the patch. The first release is `0.1.0`.
+
+## Deployment
+
+ArgoCD deploys the service from the applications GitOps repository. The template that created this
+repository opened a merge or pull request there, unless deployment was switched off. Merge it after the
+first pipeline on `main` is green, because the image does not exist before that. Every later release
+opens a request that changes the image; merging it deploys the release.
+
+## One-time setup
+
+The platform team usually does this once per group or organization:
+
+- **Runner:** a runner with the tag or label chosen in the form. To change it later, set the CI/CD variable
+  `RUNNER_TAG` (GitLab) or `RUNNER_LABEL` (GitHub).
+- **`GITOPS_TOKEN`:** a masked CI/CD variable (GitLab) or a secret (GitHub) with a token that may push
+  branches and open requests in the applications GitOps repository, and nothing else. Without it the
+  deploy job fails.
+- **Pull credential:** for a private registry, a read-only credential in the cloud secret store, under the
+  name entered in the form.
+- **Another registry:** images go to the git host's own registry. To change that, set `IMAGE_REGISTRY`,
+  `IMAGE_REPOSITORY`, `IMAGE_REGISTRY_USER` and `IMAGE_REGISTRY_PASSWORD`.
+
+Never commit a token or password to this repository.
